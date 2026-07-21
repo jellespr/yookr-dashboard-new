@@ -1,0 +1,915 @@
+openapi: 3.1.1
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Yookr Rules API
+  version: 0.1.0
+  description: |
+    API for managing sensor rules and default threshold rules.
+
+    Rule-management operations require authentication and the `YOOKR-ADMIN`
+    permission. Clients may authenticate with a bearer token, the configured
+    authentication cookie, or an `x-api-key` header.
+servers:
+  - url: https://api.rules.yookr.org
+    description: Production
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Rules
+    description: General sensor rule management.
+  - name: Default threshold rules
+    description: Convenience operations for one threshold-backed measurement rule.
+  - name: Authentication
+    description: Public user and service login operations.
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+  - apiKeyAuth: []
+paths:
+  /api/v1/rules:
+    post:
+      tags: [Rules]
+      operationId: createRule
+      summary: Create a rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddRuleRequest"
+            examples:
+              absenceRule:
+                summary: Alert when a sensor stops sending data
+                value:
+                  name: Missing Sensor Alert
+                  message: Sensor has stopped sending data.
+                  organisation_id: 65585586-23de-4815-8709-4bacb6d4966b
+                  active: true
+                  cooldown_seconds: 1800
+                  condition:
+                    sensor_id: 32ac24a9-7444-4cf7-9f16-409c44edf456
+                    condition_type: absence
+                    duration_seconds: 3600
+                  action:
+                    type: send_mail
+                    details:
+                      recipients: [alert@example.com]
+              valueRangeRule:
+                summary: Match a value inside a range
+                value:
+                  name: Temperature in range
+                  message: Temperature entered the configured range.
+                  organisation_id: 65585586-23de-4815-8709-4bacb6d4966b
+                  active: true
+                  cooldown_seconds: 3600
+                  condition:
+                    and:
+                      - sensor_id: 32ac24a9-7444-4cf7-9f16-409c44edf456
+                        condition_type: measurement
+                        op: greater_than
+                        value: 1
+                      - sensor_id: 32ac24a9-7444-4cf7-9f16-409c44edf456
+                        condition_type: measurement
+                        op: less_than
+                        value: 100
+                  action:
+                    type: send_mail
+                    details:
+                      recipients: [alert@example.com]
+      responses:
+        "200":
+          description: Rule created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+              example:
+                message: Rule created successfully
+                rule_id: 6e70b214-661f-49f9-8ac8-e72595b63c35
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    get:
+      tags: [Rules]
+      operationId: listRules
+      summary: List rules
+      parameters:
+        - $ref: "#/components/parameters/OrganisationId"
+        - $ref: "#/components/parameters/SensorId"
+        - $ref: "#/components/parameters/Active"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Rules matching the supplied filters.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Rule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/rules/{rule_id}:
+    parameters:
+      - $ref: "#/components/parameters/RuleId"
+    get:
+      tags: [Rules]
+      operationId: getRule
+      summary: Get a rule
+      responses:
+        "200":
+          description: Rule details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rule"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/RuleNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Rules]
+      operationId: updateRule
+      summary: Update mutable rule fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RuleUpdatePayload"
+            example:
+              name: Updated temperature rule
+              active: false
+              cooldown_seconds: 900
+      responses:
+        "200":
+          description: Rule updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/RuleNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Rules]
+      operationId: deleteRule
+      summary: Delete a rule
+      responses:
+        "200":
+          description: Rule deleted successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/default-threshold-rule:
+    post:
+      tags: [Default threshold rules]
+      operationId: createDefaultThresholdRule
+      summary: Create a default threshold rule
+      description: |
+        Creates an active single-condition measurement rule. The authenticated
+        user's language and email address determine the localized text and mail
+        recipient.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddDefaultThresholdRuleRequest"
+            example:
+              sensor_id: 32ac24a9-7444-4cf7-9f16-409c44edf456
+              sensor_name: Temperature
+              device_name: Greenhouse
+              organisation_id: 65585586-23de-4815-8709-4bacb6d4966b
+              threshold_type: MAX
+              threshold_value: 30.5
+              cooldown_seconds: 1800
+              threshold_id: 2c16980d-9eb8-4d38-b55b-e24ccb43c08c
+      responses:
+        "200":
+          description: Default threshold rule created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Default threshold rules]
+      operationId: updateDefaultThresholdRule
+      summary: Update a default threshold rule
+      description: Finds the rule by threshold ID and updates its threshold value and localized text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDefaultThresholdRuleRequest"
+            example:
+              threshold_id: 2c16980d-9eb8-4d38-b55b-e24ccb43c08c
+              new_threshold_value: 32
+              cooldown_seconds: 1800
+              sensor_name: Temperature
+              device_name: Greenhouse
+      responses:
+        "200":
+          description: Default threshold rule updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/default-threshold-rule/{threshold_id}:
+    delete:
+      tags: [Default threshold rules]
+      operationId: deleteDefaultThresholdRule
+      summary: Delete a default threshold rule
+      parameters:
+        - $ref: "#/components/parameters/ThresholdId"
+      responses:
+        "200":
+          description: Default threshold rule deleted successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Log in a user
+      description: Authenticates a user and sets the configured secure, HTTP-only authentication cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/LoginSuccess"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthenticated"
+        "503":
+          $ref: "#/components/responses/AuthServiceUnavailable"
+        "500":
+          $ref: "#/components/responses/AuthInternalServerError"
+
+  /serviceLogin:
+    post:
+      tags: [Authentication]
+      operationId: serviceLogin
+      summary: Log in a service
+      description: Authenticates a service for machine-to-machine access and sets the authentication cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceLoginRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/LoginSuccess"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthenticated"
+        "503":
+          $ref: "#/components/responses/AuthServiceUnavailable"
+        "500":
+          $ref: "#/components/responses/AuthInternalServerError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token returned by a login operation.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: yookr-authentication-test
+      description: The cookie name defaults to this value and can be overridden with `AUTH_COOKIE_NAME`.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+
+  parameters:
+    RuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: Rule identifier.
+      schema:
+        type: string
+        format: uuid
+    ThresholdId:
+      name: threshold_id
+      in: path
+      required: true
+      description: External threshold identifier associated with the rule.
+      schema:
+        type: string
+        format: uuid
+    OrganisationId:
+      name: organisation_id
+      in: query
+      description: Return only rules belonging to this organisation.
+      schema:
+        type: string
+        format: uuid
+    SensorId:
+      name: sensor_id
+      in: query
+      description: Return only rules containing a condition for this sensor.
+      schema:
+        type: string
+        format: uuid
+    Active:
+      name: active
+      in: query
+      description: Return only active or inactive rules.
+      schema:
+        type: boolean
+    Limit:
+      name: limit
+      in: query
+      description: Maximum number of rules to return.
+      schema:
+        type: integer
+        minimum: 0
+    Offset:
+      name: offset
+      in: query
+      description: Number of matching rules to skip.
+      schema:
+        type: integer
+        minimum: 0
+
+  responses:
+    BadRequest:
+      description: The path, query, or request body is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+        text/plain:
+          schema:
+            type: string
+    Unauthenticated:
+      description: Authentication credentials were not provided or the required admin permission was rejected.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+        text/plain:
+          schema:
+            type: string
+    Forbidden:
+      description: The caller's token does not grant access to this application.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+        text/plain:
+          schema:
+            type: string
+    RuleNotFound:
+      description: No matching rule was found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalServerError:
+      description: The operation failed because of an internal or downstream error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+        text/plain:
+          schema:
+            type: string
+    LoginSuccess:
+      description: Login successful.
+      headers:
+        Set-Cookie:
+          description: Secure, HTTP-only authentication cookie using SameSite=Lax.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LoginHandlerResponse"
+    AuthBadRequest:
+      description: The login request body is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+        text/plain:
+          schema:
+            type: string
+    AuthUnauthenticated:
+      description: The supplied credentials are invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+          example:
+            message: Authentication failed
+    AuthServiceUnavailable:
+      description: The authentication service is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+          example:
+            message: Authentication service unavailable
+    AuthInternalServerError:
+      description: An unexpected authentication error occurred.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageResponse"
+          example:
+            message: An unexpected error occurred
+
+  schemas:
+    AddRuleRequest:
+      type: object
+      required: [name, message, organisation_id, cooldown_seconds, condition, action]
+      properties:
+        name:
+          type: string
+        message:
+          type: string
+        organisation_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+          default: true
+        cooldown_seconds:
+          $ref: "#/components/schemas/SecondsU32"
+        condition:
+          $ref: "#/components/schemas/ConditionTreeInput"
+        action:
+          $ref: "#/components/schemas/Action"
+
+    RuleUpdatePayload:
+      type: object
+      description: Every field is optional; omitted fields remain unchanged.
+      properties:
+        name:
+          type: string
+        message:
+          type: string
+        active:
+          type: boolean
+        cooldown_seconds:
+          $ref: "#/components/schemas/SecondsU32"
+
+    Rule:
+      type: object
+      required:
+        - id
+        - name
+        - message
+        - organisation_id
+        - active
+        - cooldown_seconds
+        - last_triggered
+        - created_at
+        - condition
+        - action
+        - threshold_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        message:
+          type: string
+        organisation_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        cooldown_seconds:
+          $ref: "#/components/schemas/SecondsU32"
+        last_triggered:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        condition:
+          $ref: "#/components/schemas/ConditionTree"
+        action:
+          $ref: "#/components/schemas/Action"
+        threshold_id:
+          type: [string, "null"]
+          format: uuid
+
+    RuleStatusResponse:
+      type: object
+      required: [message, rule_id]
+      properties:
+        message:
+          type: string
+        rule_id:
+          type: string
+          format: uuid
+
+    AddDefaultThresholdRuleRequest:
+      type: object
+      required:
+        - sensor_id
+        - sensor_name
+        - device_name
+        - organisation_id
+        - threshold_type
+        - threshold_value
+        - cooldown_seconds
+        - threshold_id
+      properties:
+        sensor_id:
+          type: string
+          format: uuid
+        sensor_name:
+          type: string
+        device_name:
+          type: string
+        organisation_id:
+          type: string
+          format: uuid
+        threshold_type:
+          type: string
+          enum: [MIN, MAX]
+        threshold_value:
+          type: number
+          format: double
+        cooldown_seconds:
+          $ref: "#/components/schemas/SecondsU32"
+        threshold_id:
+          type: string
+          format: uuid
+
+    UpdateDefaultThresholdRuleRequest:
+      type: object
+      required: [threshold_id, new_threshold_value, sensor_name, device_name]
+      properties:
+        threshold_id:
+          type: string
+          format: uuid
+        new_threshold_value:
+          type: number
+          format: double
+        cooldown_seconds:
+          $ref: "#/components/schemas/SecondsU32"
+        sensor_name:
+          type: string
+        device_name:
+          type: string
+
+    ConditionTreeInput:
+      oneOf:
+        - type: object
+          required: [and]
+          properties:
+            and:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConditionTreeInput"
+        - type: object
+          required: [or]
+          properties:
+            or:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConditionTreeInput"
+        - $ref: "#/components/schemas/MeasurementConditionInput"
+        - $ref: "#/components/schemas/AbsenceConditionInput"
+        - $ref: "#/components/schemas/PredictionConditionInput"
+
+    MeasurementConditionInput:
+      type: object
+      required: [sensor_id, condition_type, op, value]
+      properties:
+        sensor_id:
+          type: string
+          format: uuid
+        condition_type:
+          const: measurement
+        op:
+          $ref: "#/components/schemas/Operator"
+        value:
+          type: number
+          format: double
+        duration_seconds:
+          type: integer
+          format: int64
+
+    AbsenceConditionInput:
+      type: object
+      required: [sensor_id, condition_type, duration_seconds]
+      properties:
+        sensor_id:
+          type: string
+          format: uuid
+        condition_type:
+          const: absence
+        duration_seconds:
+          type: integer
+          format: int64
+
+    PredictionConditionInput:
+      type: object
+      required: [sensor_id, condition_type, op, value, start_delta_seconds, end_delta_seconds]
+      properties:
+        sensor_id:
+          type: string
+          format: uuid
+        condition_type:
+          const: prediction
+        op:
+          $ref: "#/components/schemas/Operator"
+        value:
+          type: number
+          format: double
+        start_delta_seconds:
+          type: integer
+          format: int64
+        end_delta_seconds:
+          type: integer
+          format: int64
+
+    ConditionTree:
+      oneOf:
+        - type: object
+          required: [and]
+          properties:
+            and:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConditionTree"
+        - type: object
+          required: [or]
+          properties:
+            or:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConditionTree"
+        - $ref: "#/components/schemas/MeasurementCondition"
+        - $ref: "#/components/schemas/AbsenceCondition"
+        - $ref: "#/components/schemas/PredictionCondition"
+
+    MeasurementCondition:
+      allOf:
+        - $ref: "#/components/schemas/ConditionState"
+        - type: object
+          required: [condition_type, op, value]
+          properties:
+            condition_type:
+              const: measurement
+            op:
+              $ref: "#/components/schemas/Operator"
+            value:
+              type: number
+              format: double
+            duration_seconds:
+              type: integer
+              format: int64
+
+    AbsenceCondition:
+      allOf:
+        - $ref: "#/components/schemas/ConditionState"
+        - type: object
+          required: [condition_type, duration_seconds]
+          properties:
+            condition_type:
+              const: absence
+            duration_seconds:
+              type: integer
+              format: int64
+
+    PredictionCondition:
+      allOf:
+        - $ref: "#/components/schemas/ConditionState"
+        - type: object
+          required: [condition_type, op, value, start_delta_seconds, end_delta_seconds]
+          properties:
+            condition_type:
+              const: prediction
+            op:
+              $ref: "#/components/schemas/Operator"
+            value:
+              type: number
+              format: double
+            start_delta_seconds:
+              type: integer
+              format: int64
+            end_delta_seconds:
+              type: integer
+              format: int64
+
+    ConditionState:
+      type: object
+      required: [id, sensor_id, status, last_evaluated]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sensor_id:
+          type: string
+          format: uuid
+        status:
+          type: [boolean, "null"]
+        last_evaluated:
+          type: [string, "null"]
+          format: date-time
+
+    Operator:
+      type: string
+      enum:
+        - less_than
+        - greater_than
+        - equals
+        - greater_equal_than
+        - less_equal_than
+        - not_equal
+
+    Action:
+      oneOf:
+        - $ref: "#/components/schemas/SendMailAction"
+        - $ref: "#/components/schemas/SendSmsAction"
+        - $ref: "#/components/schemas/SendPhoneCallAction"
+      discriminator:
+        propertyName: type
+        mapping:
+          send_mail: "#/components/schemas/SendMailAction"
+          send_sms: "#/components/schemas/SendSmsAction"
+          send_phone_call: "#/components/schemas/SendPhoneCallAction"
+
+    SendMailAction:
+      type: object
+      required: [type, details]
+      properties:
+        type:
+          const: send_mail
+        details:
+          type: object
+          required: [recipients]
+          properties:
+            recipients:
+              type: array
+              items:
+                type: string
+
+    SendSmsAction:
+      type: object
+      required: [type, details]
+      properties:
+        type:
+          const: send_sms
+        details:
+          type: object
+          required: [phone_number]
+          properties:
+            phone_number:
+              type: string
+
+    SendPhoneCallAction:
+      type: object
+      required: [type, details]
+      properties:
+        type:
+          const: send_phone_call
+        details:
+          type: object
+          required: [phone_number]
+          properties:
+            phone_number:
+              type: string
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    ServiceLoginRequest:
+      type: object
+      required: [service_id, password]
+      properties:
+        service_id:
+          type: string
+          description: The alias `id` is also accepted by the service.
+        password:
+          type: string
+          format: password
+
+    LoginHandlerResponse:
+      type: object
+      required: [success, message, token, access_token]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        token:
+          type: string
+          description: Authentication token retained for compatibility.
+        access_token:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    SecondsU32:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 4294967295

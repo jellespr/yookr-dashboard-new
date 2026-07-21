@@ -1,0 +1,670 @@
+openapi: 3.1.0
+info:
+  title: Yookr Authentication API
+  version: 0.1.0
+  description: |
+    Authentication, service credential, application, and permission API.
+
+    Protected operations accept either a raw session JWT or a service API key in
+    the `Authorization` header. The value is sent directly, without a `Bearer`
+    prefix. They can also accept the deployment-configured session cookie.
+servers:
+  - url: http://localhost:5000
+    description: Local development
+  - url: https://test.account.yookr.org/api
+    description: Test environment
+  - url: https://live.account.yookr.org/api
+    description: Live environment
+tags:
+  - name: Intro
+    description: Service information and health
+  - name: User
+    description: User authentication and account lifecycle
+  - name: Service
+    description: Service accounts and credentials
+  - name: Permission
+    description: Permission checks and administration
+security:
+  - authorizationToken: []
+  - sessionCookie: []
+paths:
+  /:
+    get:
+      tags: [Intro]
+      summary: Welcome message
+      operationId: getWelcome
+      security: []
+      responses:
+        "200":
+          description: API welcome message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WelcomeResponse"
+              example:
+                message: welcome to account api!
+
+  /health:
+    get:
+      tags: [Intro]
+      summary: Check service health
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: The service is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+                message: all good!
+
+  /user/login:
+    post:
+      tags: [User]
+      summary: Log in a user
+      operationId: loginUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserLoginRequest"
+      responses:
+        "200":
+          description: Login succeeded; the token is returned and also set as the deployment-configured session cookie
+          headers:
+            Set-Cookie:
+              description: Secure, HTTP-only session cookie using the deployment-configured cookie name
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/logout:
+    post:
+      tags: [User]
+      summary: Invalidate the current user session
+      operationId: logoutUser
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/check:
+    get:
+      tags: [User]
+      summary: Inspect the authenticated account
+      description: Returns full profile information for a user session and a reduced result for a service session.
+      operationId: checkUserSession
+      responses:
+        "200":
+          description: Authenticated account details
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/UserCheckResponse"
+                  - $ref: "#/components/schemas/ServiceCheckResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/application:
+    get:
+      tags: [User]
+      summary: List applications available to the authenticated account
+      operationId: listUserApplications
+      responses:
+        "200":
+          description: Applications the account is authorized to access; administrators receive all applications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Application"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/reset/send:
+    post:
+      tags: [User]
+      summary: Send a password reset email
+      operationId: sendPasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserEmailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/reset/receive:
+    post:
+      tags: [User]
+      summary: Set a new password using a reset nonce
+      operationId: receivePasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserActivationRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/activation/send:
+    post:
+      tags: [User]
+      summary: Send an account activation email
+      description: Requires an authenticated administrator.
+      operationId: sendUserActivation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserEmailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /user/activation/receive:
+    post:
+      tags: [User]
+      summary: Activate an account and set its password
+      operationId: receiveUserActivation
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserActivationRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /service/create:
+    post:
+      tags: [Service]
+      summary: Create a service account
+      description: Requires an authenticated administrator. API keys are returned only when the service is created.
+      operationId: createService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateServiceRequest"
+      responses:
+        "200":
+          description: Service credentials were created
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PasswordServiceCreatedResponse"
+                  - $ref: "#/components/schemas/ApiKeyServiceCreatedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /service/login:
+    post:
+      tags: [Service]
+      summary: Log in a password-authenticated service
+      operationId: loginService
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceLoginRequest"
+      responses:
+        "200":
+          description: Login succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /permission/single:
+    post:
+      tags: [Permission]
+      summary: Check one permission
+      operationId: checkSinglePermission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SinglePermissionRequest"
+      responses:
+        "200":
+          description: Permission decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SinglePermissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /permission/multiple:
+    post:
+      tags: [Permission]
+      summary: Check multiple permissions
+      operationId: checkMultiplePermissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/SinglePermissionRequest"
+      responses:
+        "200":
+          description: Permission decisions in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SinglePermissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /permission/list:
+    post:
+      tags: [Permission]
+      summary: List resources allowed by a permission
+      operationId: listPermissionResources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListPermissionRequest"
+      responses:
+        "200":
+          description: Administrative status and allowed resource identifiers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPermissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /permission/create:
+    post:
+      tags: [Permission]
+      summary: Assign a permission to an agent
+      description: Requires an authenticated administrator.
+      operationId: createPermission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePermissionRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OkStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    authorizationToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Raw RS256 session JWT or service API key. Do not add a `Bearer` prefix.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION_COOKIE
+      description: Placeholder for the cookie name supplied through the deployment's `COOKIE_NAME` environment variable.
+
+  responses:
+    OkStatus:
+      description: Operation succeeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/StatusResponse"
+    BadRequest:
+      description: Invalid request body or input
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            invalidBody:
+              value:
+                message: "invalid request body: JSON deserialize error"
+    Unauthorized:
+      description: Authentication failed or the account lacks access
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            missingToken:
+              value:
+                message: missing authentication token
+            forbidden:
+              value:
+                message: you do not have access to this resource
+    InternalError:
+      description: An internal operation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            message: Something went wrong. If this persists please contact info@yookr.org
+
+  schemas:
+    WelcomeResponse:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          const: ok
+        message:
+          type: string
+
+    StatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: RS256 session JWT
+
+    UserLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    UserEmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    UserActivationRequest:
+      type: object
+      required: [password, nonce]
+      properties:
+        password:
+          type: string
+          format: password
+        nonce:
+          type: string
+          description: Signed activation or password-reset JWT received by email
+
+    UserCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [status, account_id, email, first_name, last_name, is_admin]
+      properties:
+        status:
+          type: string
+          const: ok
+        account_id:
+          type: string
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+        last_name:
+          type: string
+        is_admin:
+          type: boolean
+
+    ServiceCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [status, account_id]
+      properties:
+        status:
+          type: string
+          const: ok
+        account_id:
+          type: string
+
+    Application:
+      type: object
+      additionalProperties: false
+      required: [application_id, name, description, url]
+      properties:
+        application_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        url:
+          type: string
+
+    CreateServiceRequest:
+      type: object
+      required: [name, description, authentication_type]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        authentication_type:
+          type: string
+          enum: [PASSWORD, APIKEY]
+        password:
+          type: [string, "null"]
+          format: password
+      if:
+        properties:
+          authentication_type:
+            const: PASSWORD
+        required: [authentication_type]
+      then:
+        required: [password]
+        properties:
+          password:
+            type: string
+
+    PasswordServiceCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [service_id]
+      properties:
+        service_id:
+          type: string
+
+    ApiKeyServiceCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [service_id, api_key]
+      properties:
+        service_id:
+          type: string
+        api_key:
+          type: string
+          description: Newly generated service API key; it is only returned once
+
+    ServiceLoginRequest:
+      type: object
+      required: [service_id, password]
+      properties:
+        service_id:
+          type: string
+        password:
+          type: string
+          format: password
+
+    SinglePermissionRequest:
+      type: object
+      required: [permission_key, application_id]
+      properties:
+        permission_key:
+          type: string
+        application_id:
+          type: string
+        resource_id:
+          type: [string, "null"]
+
+    SinglePermissionResponse:
+      type: object
+      additionalProperties: false
+      required: [permission_key, application_id, resource_id, allowed]
+      properties:
+        permission_key:
+          type: string
+        application_id:
+          type: string
+        resource_id:
+          type: [string, "null"]
+        allowed:
+          type: boolean
+
+    ListPermissionRequest:
+      type: object
+      required: [permission_key, application_id]
+      properties:
+        permission_key:
+          type: string
+        application_id:
+          type: string
+
+    ListPermissionResponse:
+      type: object
+      additionalProperties: false
+      required: [is_admin, resource_ids]
+      properties:
+        is_admin:
+          type: boolean
+        resource_ids:
+          type: array
+          items:
+            type: string
+
+    CreatePermissionRequest:
+      type: object
+      required: [agent_id, permission_key]
+      properties:
+        agent_id:
+          type: string
+        permission_key:
+          type: string
+        application_id:
+          type: [string, "null"]
+        all_resources:
+          type: [boolean, "null"]
+        resource_id:
+          type: [string, "null"]

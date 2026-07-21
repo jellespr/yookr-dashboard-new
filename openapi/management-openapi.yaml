@@ -1,0 +1,1885 @@
+openapi: 3.1.1
+info:
+  title: Yookr Management API
+  version: 0.1.0
+  description: |
+    Contract for the Yookr management backend. The document describes the API
+    as currently implemented, including endpoints intended for trusted internal
+    services and existing authentication quirks.
+servers:
+  - url: http://localhost:5001
+    description: Local development
+  - url: https://test.management.yookr.org/api
+    description: Test environment
+  - url: https://management.yookr.org/api
+    description: Production environment
+tags:
+  - name: General
+    description: Public service metadata and health operations.
+  - name: Permissions
+    description: Administrative permission-assignment operations.
+  - name: Organisations
+    description: Organisation records and organisation tags.
+  - name: Users
+    description: User profiles and organisation associations.
+  - name: Services
+    description: Service accounts managed through the authentication service.
+  - name: Devices
+    description: Physical devices, digital devices, and sensor-tag associations.
+  - name: Virtual sensors
+    description: Virtual sensors and their organisation and tag associations.
+  - name: Sensors
+    description: Sensor metadata, tag catalogues, and naming conventions.
+  - name: Thresholds
+    description: Sensor thresholds and optional rules-service synchronization.
+  - name: Templates
+    description: Device and sensor payload templates.
+  - name: Dashboard permissions
+    description: Administrative synchronization of dashboard permissions.
+  - name: Dashboard data
+    description: Data exposed to the trusted dashboard backend.
+security:
+  - BearerAuth: []
+  - SessionCookie: []
+paths:
+  /:
+    get:
+      tags: [General]
+      summary: Welcome message
+      operationId: getWelcome
+      security: []
+      responses:
+        "200":
+          description: Welcome message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WelcomeResponse"
+  /health:
+    get:
+      tags: [General]
+      summary: Check service health
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /permission/user:
+    get:
+      tags: [Permissions]
+      summary: List permissions assigned to users
+      operationId: listUserPermissions
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: User permissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PermissionToUser"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Permissions]
+      summary: Assign a permission to a user
+      operationId: createUserPermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/NewPermission"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /permission/service:
+    get:
+      tags: [Permissions]
+      summary: List permissions assigned to services
+      operationId: listServicePermissions
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: Service permissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PermissionToService"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Permissions]
+      summary: Assign a permission to a service
+      operationId: createServicePermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/NewPermission"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /permission/{id}:
+    delete:
+      tags: [Permissions]
+      summary: Delete a permission assignment
+      operationId: deletePermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /permission/listkeys:
+    get:
+      tags: [Permissions]
+      summary: List permission keys
+      operationId: listPermissionKeys
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200": { $ref: "#/components/responses/StringArray" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /permission/listapplication:
+    get:
+      tags: [Permissions]
+      summary: List application identifiers
+      operationId: listApplicationIds
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200": { $ref: "#/components/responses/StringArray" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /organisation:
+    get:
+      tags: [Organisations]
+      summary: List accessible organisations
+      operationId: listOrganisations
+      description: Results are filtered to organisations accessible to the authenticated account unless it is an administrator.
+      responses:
+        "200":
+          description: Organisations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Organisation"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Organisations]
+      summary: Create an organisation
+      operationId: createOrganisation
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/OrganisationInput"
+      responses:
+        "200":
+          description: Organisation created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrganisationResponse"
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /organisation/{id}:
+    put:
+      tags: [Organisations]
+      summary: Edit an organisation
+      operationId: updateOrganisation
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        $ref: "#/components/requestBodies/OrganisationInput"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Organisations]
+      summary: Delete an organisation
+      operationId: deleteOrganisation
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /organisation/tags:
+    get:
+      tags: [Organisations]
+      summary: List available organisation tags
+      operationId: listOrganisationTags
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: Organisation tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrganisationTag"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Organisations]
+      summary: Replace tags assigned to an organisation
+      operationId: updateOrganisationTags
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/OrganisationTagsInput"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /user:
+    get:
+      tags: [Users]
+      summary: List accessible users
+      operationId: listUsers
+      description: If organisation_id is supplied, ACCESS-ORGANISATION permission for that organisation is required. Otherwise results are filtered to accessible organisations.
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrganisationIdQuery"
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Users]
+      summary: Create a user and send an activation message
+      operationId: createUser
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/UserInput"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /user/me:
+    get:
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      operationId: getCurrentUser
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /user/{id}:
+    put:
+      tags: [Users]
+      summary: Edit a user
+      operationId: updateUser
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        $ref: "#/components/requestBodies/UserInput"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Users]
+      summary: Delete a user and associated permissions
+      operationId: deleteUser
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /user/orgcount:
+    get:
+      tags: [Users]
+      summary: Get a user's organisation associations
+      operationId: getUserOrganisationCount
+      parameters:
+        - $ref: "#/components/parameters/UserIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/OrganisationCount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /user/orgsadd:
+    post:
+      tags: [Users]
+      summary: Update a user's organisation associations
+      operationId: updateUserOrganisations
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/UserOrganisationChanges"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /service:
+    get:
+      tags: [Services]
+      summary: List services
+      operationId: listServices
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: Services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Services]
+      summary: Create a service
+      operationId: createService
+      description: The response is passed through from the authentication API and is not constrained by a Rust response DTO.
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/NewService"
+      responses:
+        "200":
+          description: Authentication service response
+          content:
+            application/json:
+              schema: {}
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /service/{id}:
+    put:
+      tags: [Services]
+      summary: Edit a service
+      operationId: updateService
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        $ref: "#/components/requestBodies/EditService"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Services]
+      summary: Delete a service and its permissions
+      operationId: deleteService
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /device:
+    get:
+      tags: [Devices]
+      summary: List accessible devices
+      operationId: listDevices
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrganisationIdQuery"
+      responses:
+        "200":
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Device"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/full:
+    post:
+      tags: [Devices]
+      summary: Register a physical and digital device
+      operationId: registerFullDevice
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/FullDeviceInput"
+      responses:
+        "200":
+          description: Registered device identifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceIdResponse"
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/digital/{id}:
+    put:
+      tags: [Devices]
+      summary: Edit a digital device
+      operationId: updateDigitalDevice
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        $ref: "#/components/requestBodies/NewDigitalDevice"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/physical/{id}:
+    put:
+      tags: [Devices]
+      summary: Edit a physical device
+      operationId: updatePhysicalDevice
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        $ref: "#/components/requestBodies/NewPhysicalDevice"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/{id}:
+    delete:
+      tags: [Devices]
+      summary: Delete a device
+      operationId: deleteDevice
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/orgcount:
+    get:
+      tags: [Devices]
+      summary: Get a device's organisation associations
+      operationId: getDeviceOrganisationCount
+      parameters:
+        - $ref: "#/components/parameters/DeviceIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/OrganisationCount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/orgsadd:
+    post:
+      tags: [Devices]
+      summary: Update a device's organisation associations
+      operationId: updateDeviceOrganisations
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/DeviceOrganisationChanges"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/active:
+    post:
+      tags: [Devices]
+      summary: Toggle device activation
+      operationId: toggleDeviceActivation
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/DeviceIdBody"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/rename:
+    post:
+      tags: [Devices]
+      summary: Rename a digital device within an organisation
+      operationId: renameDigitalDevice
+      x-required-permission: ACCESS-ORGANISATION@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/RenameDevice"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /device/tags:
+    post:
+      tags: [Devices]
+      summary: Add a tag to sensors
+      operationId: addTagToSensors
+      x-required-permission: SENSOR-READ@YOOKR-API for every sensor_id
+      requestBody:
+        $ref: "#/components/requestBodies/NewSensorsTag"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Devices]
+      summary: Rename a sensor tag
+      operationId: updateSensorTag
+      x-required-permission: SENSOR-READ@YOOKR-API
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateSensorTag"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Devices]
+      summary: Remove a tag from a sensor
+      operationId: deleteSensorTag
+      x-required-permission: SENSOR-READ@YOOKR-API
+      requestBody:
+        $ref: "#/components/requestBodies/DeleteSensorTag"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /virtual:
+    get:
+      tags: [Virtual sensors]
+      summary: List accessible virtual sensors
+      operationId: listVirtualSensors
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrganisationIdQuery"
+      responses:
+        "200":
+          description: Virtual sensors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VirtualSensor"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Virtual sensors]
+      summary: Register a virtual sensor
+      operationId: registerVirtualSensor
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/NewVirtualSensor"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /virtual/{id}:
+    delete:
+      tags: [Virtual sensors]
+      summary: Delete a virtual sensor
+      operationId: deleteVirtualSensor
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /virtual/orgcount:
+    get:
+      tags: [Virtual sensors]
+      summary: Get a virtual sensor's organisation associations
+      operationId: getVirtualSensorOrganisationCount
+      description: This operation is currently exposed without authentication.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SensorIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/OrganisationCount" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /virtual/orgsadd:
+    post:
+      tags: [Virtual sensors]
+      summary: Update a virtual sensor's organisation associations
+      operationId: updateVirtualSensorOrganisations
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/VirtualSensorOrganisationChanges"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /virtual/tags:
+    post:
+      tags: [Virtual sensors]
+      summary: Add a tag to virtual sensors
+      operationId: addTagToVirtualSensors
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/NewSensorsTag"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /sensor/categories:
+    get:
+      tags: [Sensors]
+      summary: List sensor tag categories
+      operationId: listSensorCategories
+      responses:
+        "200": { $ref: "#/components/responses/StringArray" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/tags:
+    get:
+      tags: [Sensors]
+      summary: List sensor tags grouped by category
+      operationId: listSensorTags
+      parameters:
+        - $ref: "#/components/parameters/OptionalOrganisationIdQuery"
+      responses:
+        "200":
+          description: Grouped sensor tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorCategoryTags"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/type:
+    get:
+      tags: [Sensors]
+      summary: List sensor types
+      operationId: listSensorTypes
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: Sensor types
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorType"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/name/convention:
+    post:
+      tags: [Sensors]
+      summary: Create or replace a sensor naming convention
+      operationId: upsertSensorNamingConvention
+      x-required-permission: ACCESS-ORGANISATION@YOOKR-MANAGEMENT
+      requestBody:
+        $ref: "#/components/requestBodies/SensorNamingConvention"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/{id}:
+    get:
+      tags: [Sensors]
+      summary: Get a sensor
+      operationId: getSensor
+      x-required-permission: SENSOR-READ@YOOKR-API
+      parameters:
+        - $ref: "#/components/parameters/UuidIdPath"
+      responses:
+        "200":
+          description: Sensor details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensorInfo"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/SensorNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/{id}/sample_frequency:
+    get:
+      tags: [Sensors]
+      summary: Get a sensor's sample frequency
+      operationId: getSensorSampleFrequency
+      x-required-permission: SENSOR-READ@YOOKR-API
+      parameters:
+        - $ref: "#/components/parameters/UuidIdPath"
+      responses:
+        "200":
+          description: Sample frequency
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SampleFrequencyResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/SensorMappingNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /sensor/threshold:
+    post:
+      tags: [Thresholds]
+      summary: Create a sensor threshold
+      operationId: createSensorThreshold
+      x-required-permission: SENSOR-READ@YOOKR-API
+      requestBody:
+        $ref: "#/components/requestBodies/NewSensorThreshold"
+      responses:
+        "200":
+          description: Threshold created; a rule integration error may be reported without failing the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateThresholdResponse"
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Thresholds]
+      summary: Update a sensor threshold
+      operationId: updateSensorThreshold
+      x-required-permission: SENSOR-READ@YOOKR-API
+      requestBody:
+        $ref: "#/components/requestBodies/UpdatedSensorThreshold"
+      responses:
+        "200":
+          description: Threshold updated; a rule integration error may be reported without failing the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateThresholdResponse"
+        "400":
+          description: Invalid JSON body or invalid sensor identifier stored for the threshold
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MessageError"
+                  - $ref: "#/components/schemas/ErrorResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Threshold or related sensor not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500": { $ref: "#/components/responses/InternalError" }
+  /sensor/threshold/{id}:
+    get:
+      tags: [Thresholds]
+      summary: List thresholds for a sensor
+      operationId: listSensorThresholds
+      description: For this method, id is the sensor UUID.
+      x-required-permission: SENSOR-READ@YOOKR-API
+      parameters:
+        - $ref: "#/components/parameters/UuidIdPath"
+      responses:
+        "200":
+          description: Sensor thresholds
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorThreshold"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Thresholds]
+      summary: Delete a threshold
+      operationId: deleteSensorThreshold
+      description: For this method, id is the threshold UUID. Deleting an absent threshold returns only status.
+      x-required-permission: SENSOR-READ@YOOKR-API
+      parameters:
+        - $ref: "#/components/parameters/UuidIdPath"
+      responses:
+        "200":
+          description: Threshold deletion result
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/OkResponse"
+                  - $ref: "#/components/schemas/DeleteThresholdResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /template/device:
+    get:
+      tags: [Templates]
+      summary: List device templates
+      operationId: listDeviceTemplates
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      responses:
+        "200":
+          description: Device templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceTemplate"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /template/sensor:
+    get:
+      tags: [Templates]
+      summary: List sensor templates for a device template
+      operationId: listSensorTemplates
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/DeviceTemplateIdQuery"
+      responses:
+        "200":
+          description: Sensor templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorTemplate"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /dashboard/permission/{id}:
+    post:
+      tags: [Dashboard permissions]
+      summary: Synchronize permission for a dashboard
+      operationId: addDashboardPermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/chart/permission/{id}:
+    post:
+      tags: [Dashboard permissions]
+      summary: Synchronize permission for a dashboard chart
+      operationId: addDashboardChartPermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Dashboard permissions]
+      summary: Remove permission for a dashboard chart
+      operationId: deleteDashboardChartPermission
+      x-required-permission: YOOKR-ADMIN@YOOKR-MANAGEMENT
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /dashboard/sensor/types:
+    post:
+      tags: [Dashboard data]
+      summary: Get physical sensor type metadata
+      operationId: getDashboardSensorTypes
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardSensorIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardSensorTypes" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/sensor/tags:
+    post:
+      tags: [Dashboard data]
+      summary: Get physical sensor tags
+      operationId: getDashboardSensorTags
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardSensorIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardSensorTags" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/sensor/thresholds:
+    post:
+      tags: [Dashboard data]
+      summary: Get physical sensor thresholds
+      operationId: getDashboardSensorThresholds
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardSensorIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardThresholds" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/virtual/types:
+    post:
+      tags: [Dashboard data]
+      summary: Get virtual sensor type metadata
+      operationId: getDashboardVirtualSensorTypes
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardSensorIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardSensorTypes" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/virtual/tags:
+    post:
+      tags: [Dashboard data]
+      summary: Get virtual sensor tags
+      operationId: getDashboardVirtualSensorTags
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardSensorIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardSensorTags" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/device/locations:
+    post:
+      tags: [Dashboard data]
+      summary: Get device locations
+      operationId: getDashboardDeviceLocations
+      security:
+        - InternalKey: []
+      requestBody:
+        $ref: "#/components/requestBodies/DashboardDeviceIds"
+      responses:
+        "200": { $ref: "#/components/responses/DashboardDeviceLocations" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/organisation/{id}/naming:
+    get:
+      tags: [Dashboard data]
+      summary: Get an organisation's sensor naming convention
+      operationId: getDashboardNamingConvention
+      x-required-permission: ACCESS-ORGANISATION@YOOKR-DASHBOARD
+      security:
+        - InternalKey: []
+          BearerAuth: []
+        - InternalKey: []
+          SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: Ordered naming convention categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DashboardNameConvention"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /dashboard/organisation/{id}/sensor/tags:
+    get:
+      tags: [Dashboard data]
+      summary: Get sensor tags for an organisation
+      operationId: getDashboardOrganisationSensorTags
+      x-required-permission: ACCESS-ORGANISATION@YOOKR-DASHBOARD
+      security:
+        - InternalKey: []
+          BearerAuth: []
+        - InternalKey: []
+          SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: Organisation sensor tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DashboardOrganisationSensorTag"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT accepted from the Authorization header.
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: COOKIE_NAME
+      description: COOKIE_NAME is a placeholder for the cookie name configured by the runtime environment.
+    InternalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+      description: Shared secret for trusted backend-to-backend calls.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    UuidIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OptionalOrganisationIdQuery:
+      name: organisation_id
+      in: query
+      required: false
+      schema:
+        type: string
+    UserIdQuery:
+      name: user_id
+      in: query
+      required: true
+      schema:
+        type: string
+    DeviceIdQuery:
+      name: device_id
+      in: query
+      required: true
+      schema:
+        type: string
+    SensorIdQuery:
+      name: sensor_id
+      in: query
+      required: true
+      schema:
+        type: string
+    DeviceTemplateIdQuery:
+      name: device_template_id
+      in: query
+      required: true
+      schema:
+        type: string
+
+  requestBodies:
+    NewPermission:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewPermission" }
+    OrganisationInput:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OrganisationInput" }
+    OrganisationTagsInput:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OrganisationTagsInput" }
+    UserInput:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UserInput" }
+    UserOrganisationChanges:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UserOrganisationChanges" }
+    NewService:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewService" }
+    EditService:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EditService" }
+    FullDeviceInput:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/FullDeviceInput" }
+    NewDigitalDevice:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewDigitalDevice" }
+    NewPhysicalDevice:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewPhysicalDevice" }
+    DeviceOrganisationChanges:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DeviceOrganisationChanges" }
+    DeviceIdBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DeviceIdBody" }
+    RenameDevice:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RenameDevice" }
+    NewSensorsTag:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewSensorsTag" }
+    UpdateSensorTag:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UpdateSensorTag" }
+    DeleteSensorTag:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DeleteSensorTag" }
+    NewVirtualSensor:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewVirtualSensor" }
+    VirtualSensorOrganisationChanges:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/VirtualSensorOrganisationChanges" }
+    SensorNamingConvention:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SensorNamingConvention" }
+    NewSensorThreshold:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NewSensorThreshold" }
+    UpdatedSensorThreshold:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UpdatedSensorThreshold" }
+    DashboardSensorIds:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DashboardSensorIds" }
+    DashboardDeviceIds:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DashboardDeviceIds" }
+
+  responses:
+    Ok:
+      description: Operation completed successfully
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OkResponse" }
+    StringArray:
+      description: String values
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { type: string }
+    OrganisationCount:
+      description: Organisation association count and identifiers
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/OrganisationCountResponse" }
+    InvalidBody:
+      description: Invalid JSON request body
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MessageError" }
+    Unauthorized:
+      description: Missing, invalid, or insufficient authentication
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MessageError" }
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MessageError" }
+    SensorNotFound:
+      description: Sensor not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    SensorMappingNotFound:
+      description: Sensor or physical-device mapping not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    DashboardSensorTypes:
+      description: Sensor type metadata
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/DashboardSensorType" }
+    DashboardSensorTags:
+      description: Sensor tags
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/DashboardSensorTag" }
+    DashboardThresholds:
+      description: Sensor thresholds
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/DashboardSensorThreshold" }
+    DashboardDeviceLocations:
+      description: Device locations
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/DashboardDeviceLocation" }
+
+  schemas:
+    WelcomeResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          const: welcome to the management api!
+    HealthResponse:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: string, const: ok }
+        message: { type: string, const: all good! }
+    OkResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+    MessageError:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    CreateOrganisationResponse:
+      type: object
+      required: [status, organisation_id]
+      properties:
+        status: { type: string, const: ok }
+        organisation_id: { type: string, format: uuid }
+    DeviceIdResponse:
+      type: object
+      required: [device_id]
+      properties:
+        device_id: { type: string, format: uuid }
+    OrganisationCountResponse:
+      type: object
+      required: [count, organisation_ids]
+      properties:
+        count: { type: integer, format: int64 }
+        organisation_ids:
+          type: array
+          items: { type: string }
+
+    NewPermission:
+      type: object
+      required: [agent_id, permission_key]
+      properties:
+        agent_id: { type: string }
+        permission_key: { type: string }
+        application_id: { type: [string, "null"] }
+        all_resources: { type: [boolean, "null"] }
+        resource_id: { type: [string, "null"] }
+    PermissionToUser:
+      type: object
+      required: [id, email, permission_key, application_id, all_resources, resource_id, added_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        permission_key: { type: string }
+        application_id: { type: [string, "null"] }
+        all_resources: { type: boolean }
+        resource_id: { type: [string, "null"] }
+        added_at: { type: string, format: date-time }
+    PermissionToService:
+      type: object
+      required: [id, name, permission_key, application_id, all_resources, resource_id, added_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        permission_key: { type: string }
+        application_id: { type: [string, "null"] }
+        all_resources: { type: boolean }
+        resource_id: { type: [string, "null"] }
+        added_at: { type: string, format: date-time }
+
+    OrganisationInput:
+      type: object
+      required: [name]
+      properties:
+        parent_id: { type: [string, "null"] }
+        name: { type: string }
+        description: { type: [string, "null"] }
+    Organisation:
+      type: object
+      required:
+        [id, parent_id, name, description, created_at, modified_at, deleted_at, deleted, tags]
+      properties:
+        id: { type: string }
+        parent_id: { type: [string, "null"] }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        modified_at: { type: string, format: date-time }
+        deleted_at: { type: [string, "null"], format: date-time }
+        deleted: { type: boolean }
+        tags:
+          type: array
+          items: { type: string }
+    OrganisationTag:
+      type: object
+      required: [tag_name, tag_description]
+      properties:
+        tag_name: { type: string }
+        tag_description: { type: string }
+    OrganisationTagsInput:
+      type: object
+      required: [organisation_id, tag_names]
+      properties:
+        organisation_id: { type: string }
+        tag_names:
+          type: array
+          items: { type: string }
+
+    UserInput:
+      type: object
+      required: [first_name, last_name, email, language]
+      properties:
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string }
+        language: { type: string }
+    User:
+      type: object
+      required:
+        [
+          id,
+          first_name,
+          last_name,
+          email,
+          created_at,
+          modified_at,
+          deleted_at,
+          activated,
+          deleted,
+          language,
+        ]
+      properties:
+        id: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string }
+        created_at: { type: string, format: date-time }
+        modified_at: { type: string, format: date-time }
+        deleted_at: { type: [string, "null"], format: date-time }
+        activated: { type: boolean }
+        deleted: { type: boolean }
+        language: { type: string }
+    UserOrganisationChanges:
+      type: object
+      required: [user_id, organisations_added, organisations_removed]
+      properties:
+        user_id: { type: string }
+        organisations_added:
+          type: array
+          items: { type: string }
+        organisations_removed:
+          type: array
+          items: { type: string }
+
+    NewService:
+      type: object
+      required: [name, description, authentication_type]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        authentication_type:
+          type: string
+          description: The current frontend sends PASSWORD or APIKEY; the backend does not enforce an enum.
+        password: { type: [string, "null"] }
+    EditService:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string }
+        description: { type: string }
+    Service:
+      type: object
+      required: [id, name, description, deleted, created_by, created_at, modified_at, deleted_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        deleted: { type: boolean }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        modified_at: { type: string, format: date-time }
+        deleted_at: { type: [string, "null"], format: date-time }
+
+    NewPhysicalDevice:
+      type: object
+      required: [manufacture_id, connection, sample_frequency]
+      properties:
+        manufacture_id: { type: string }
+        connection: { type: string }
+        sample_frequency: { type: integer, format: uint32, minimum: 0 }
+    NewDigitalSensor:
+      type: object
+      required: [name, sensor_type, sensor_template_id]
+      properties:
+        name: { type: string }
+        sensor_type: { type: string }
+        sensor_template_id: { type: string }
+    NewDigitalDevice:
+      type: object
+      required: [name, device_template_id, digital_sensors]
+      properties:
+        name: { type: string }
+        description: { type: [string, "null"] }
+        device_template_id: { type: string }
+        digital_sensors:
+          type: array
+          items: { $ref: "#/components/schemas/NewDigitalSensor" }
+    FullDeviceInput:
+      type: object
+      required: [new_physical_device, new_digital_device]
+      properties:
+        new_physical_device: { $ref: "#/components/schemas/NewPhysicalDevice" }
+        new_digital_device: { $ref: "#/components/schemas/NewDigitalDevice" }
+    DeviceOrganisationChanges:
+      type: object
+      required: [device_id, organisations_added, organisations_removed]
+      properties:
+        device_id: { type: string }
+        organisations_added:
+          type: array
+          items: { type: string }
+        organisations_removed:
+          type: array
+          items: { type: string }
+    DeviceIdBody:
+      type: object
+      required: [device_id]
+      properties:
+        device_id: { type: string }
+    RenameDevice:
+      type: object
+      required: [organisation_id, device_id, name]
+      properties:
+        organisation_id: { type: string }
+        device_id: { type: string }
+        name: { type: string }
+    NewSensorsTag:
+      type: object
+      required: [category, name, sensor_ids]
+      properties:
+        category: { type: string }
+        name: { type: string }
+        sensor_ids:
+          type: array
+          items: { type: string }
+    UpdateSensorTag:
+      type: object
+      required: [sensor_id, category, new_tag_name]
+      properties:
+        sensor_id: { type: string }
+        category: { type: string }
+        new_tag_name: { type: string }
+    DeleteSensorTag:
+      type: object
+      required: [tag_id, sensor_id]
+      properties:
+        tag_id: { type: string }
+        sensor_id: { type: string }
+    SensorTag:
+      type: object
+      required: [tag_id, tag_category, tag_name]
+      properties:
+        tag_id: { type: string }
+        tag_category: { type: string }
+        tag_name: { type: string }
+    DigitalSensor:
+      type: object
+      required: [id, name, sensor_type, unit, decimal_resolution, sensor_tags, sensor_template_id]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sensor_type: { type: string }
+        unit: { type: string }
+        decimal_resolution: { type: integer, format: int32 }
+        sensor_tags:
+          type: array
+          items: { $ref: "#/components/schemas/SensorTag" }
+        sensor_template_id: { type: string }
+    DigitalDevice:
+      type: object
+      required:
+        [
+          id,
+          name,
+          external_name,
+          description,
+          last_seen,
+          created_at,
+          device_template_id,
+          latitude,
+          longitude,
+          digital_sensors,
+        ]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        external_name: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        last_seen: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        device_template_id: { type: string }
+        latitude: { type: [number, "null"], format: double }
+        longitude: { type: [number, "null"], format: double }
+        digital_sensors:
+          type: array
+          items: { $ref: "#/components/schemas/DigitalSensor" }
+    PhysicalDevice:
+      type: object
+      required: [id, manufacture_id, connection, sample_frequency, created_at]
+      properties:
+        id: { type: string }
+        manufacture_id: { type: string }
+        connection: { type: string }
+        sample_frequency: { type: integer, format: int32 }
+        created_at: { type: string, format: date-time }
+    Device:
+      type: object
+      required:
+        [
+          id,
+          created_at,
+          modified_at,
+          deleted_at,
+          active,
+          deleted,
+          organisation_id,
+          digital_devices,
+          physical_devices,
+        ]
+      properties:
+        id: { type: string }
+        created_at: { type: string, format: date-time }
+        modified_at: { type: string, format: date-time }
+        deleted_at: { type: [string, "null"], format: date-time }
+        active: { type: boolean }
+        deleted: { type: boolean }
+        organisation_id: { type: [string, "null"] }
+        digital_devices:
+          type: array
+          items: { $ref: "#/components/schemas/DigitalDevice" }
+        physical_devices:
+          type: array
+          items: { $ref: "#/components/schemas/PhysicalDevice" }
+
+    NewSensorTag:
+      type: object
+      required: [category, name]
+      properties:
+        category: { type: string }
+        name: { type: string }
+    NewVirtualSensor:
+      type: object
+      required: [id, name, sensor_type, source, tags]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sensor_type: { type: string }
+        source: { type: string }
+        tags:
+          type: array
+          items: { $ref: "#/components/schemas/NewSensorTag" }
+    VirtualSensor:
+      type: object
+      required: [id, name, sensor_type, unit, decimal_resolution, source, organisation_id]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sensor_type: { type: string }
+        unit: { type: string }
+        decimal_resolution: { type: integer, format: int32 }
+        source: { type: string }
+        organisation_id: { type: [string, "null"] }
+    VirtualSensorOrganisationChanges:
+      type: object
+      required: [sensor_id, organisations_added, organisations_removed]
+      properties:
+        sensor_id: { type: string }
+        organisations_added:
+          type: array
+          items: { type: string }
+        organisations_removed:
+          type: array
+          items: { type: string }
+
+    SensorNameTag:
+      type: object
+      required: [tag_id, tag_name]
+      properties:
+        tag_id: { type: string }
+        tag_name: { type: string }
+    SensorCategoryTags:
+      type: object
+      required: [tag_category, tag_names]
+      properties:
+        tag_category: { type: string }
+        tag_names:
+          type: array
+          items: { $ref: "#/components/schemas/SensorNameTag" }
+    SensorType:
+      type: object
+      required: [name, unit, decimal_resolution]
+      properties:
+        name: { type: string }
+        unit: { type: string }
+        decimal_resolution: { type: integer, format: int32 }
+    SensorNamingConvention:
+      type: object
+      required: [organisation_id, use_sensor_name, tag_categories]
+      properties:
+        organisation_id: { type: string }
+        use_sensor_name: { type: boolean }
+        use_device_name: { type: boolean, default: false }
+        tag_categories:
+          type: array
+          items: { type: string }
+    SensorInfo:
+      type: object
+      required:
+        [
+          id,
+          name,
+          original_name,
+          sensor_type,
+          unit,
+          decimal_resolution,
+          sensor_tags,
+          sensor_template_id,
+          device_name,
+          organisation_id,
+          sample_frequency,
+        ]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        original_name: { type: string }
+        sensor_type: { type: string }
+        unit: { type: string }
+        decimal_resolution: { type: integer, format: int32 }
+        sensor_tags:
+          type: array
+          items: { $ref: "#/components/schemas/SensorTag" }
+        sensor_template_id: { type: string }
+        device_name: { type: string }
+        organisation_id: { type: [string, "null"] }
+        sample_frequency: { type: integer, format: int32 }
+    SampleFrequencyResponse:
+      type: object
+      required: [sample_frequency]
+      properties:
+        sample_frequency: { type: integer, format: int32 }
+
+    ThresholdType:
+      type: string
+      enum: [MAX, MIN]
+    NewSensorThreshold:
+      type: object
+      required: [digital_sensor_id, threshold_type, threshold_value]
+      properties:
+        digital_sensor_id: { type: string, format: uuid }
+        threshold_type: { $ref: "#/components/schemas/ThresholdType" }
+        threshold_value: { type: number, format: double }
+        create_rule: { type: [boolean, "null"] }
+        cooldown_seconds: { type: [integer, "null"], format: uint32, minimum: 0 }
+    UpdatedSensorThreshold:
+      type: object
+      required: [threshold_id, threshold_value]
+      properties:
+        threshold_id: { type: string, format: uuid }
+        threshold_value: { type: number, format: double }
+        update_rule: { type: [boolean, "null"] }
+        cooldown_seconds: { type: [integer, "null"], format: uint32, minimum: 0 }
+    SensorThreshold:
+      type: object
+      required: [id, digital_sensor_id, threshold_type, threshold_value, created_at, modified_at]
+      properties:
+        id: { type: string, format: uuid }
+        digital_sensor_id: { type: string, format: uuid }
+        threshold_type: { type: string }
+        threshold_value: { type: number, format: double }
+        created_at: { type: string, format: date-time }
+        modified_at: { type: string, format: date-time }
+    CreateThresholdResponse:
+      type: object
+      required: [threshold_id, rule_created, error]
+      properties:
+        threshold_id: { type: string, format: uuid }
+        rule_created: { type: boolean }
+        error: { type: [string, "null"] }
+    UpdateThresholdResponse:
+      type: object
+      required: [threshold_id, rule_updated, error]
+      properties:
+        threshold_id: { type: string, format: uuid }
+        rule_updated: { type: boolean }
+        error: { type: [string, "null"] }
+    DeleteThresholdResponse:
+      type: object
+      required: [status, rule_deleted, error]
+      properties:
+        status: { type: string, const: ok }
+        rule_deleted: { type: boolean }
+        error: { type: [string, "null"] }
+
+    DeviceTemplate:
+      type: object
+      required: [device_template_id, name, fields]
+      properties:
+        device_template_id: { type: string }
+        name: { type: string }
+        fields:
+          type: array
+          items: { type: string }
+    SensorTemplate:
+      type: object
+      required: [sensor_template_id, name]
+      properties:
+        sensor_template_id: { type: string }
+        name: { type: string }
+
+    DashboardSensorIds:
+      type: object
+      required: [sensor_ids]
+      properties:
+        sensor_ids:
+          type: array
+          items: { type: string }
+    DashboardDeviceIds:
+      type: object
+      required: [device_ids]
+      properties:
+        device_ids:
+          type: array
+          items: { type: string }
+    DashboardSensorType:
+      type: object
+      required: [sensor_id, type_name, type_unit, type_resolution]
+      properties:
+        sensor_id: { type: string }
+        type_name: { type: string }
+        type_unit: { type: string }
+        type_resolution: { type: integer, format: int32 }
+    DashboardSensorTag:
+      type: object
+      required: [sensor_id, tag_id, tag_category, tag_name]
+      properties:
+        sensor_id: { type: string }
+        tag_id: { type: string }
+        tag_category: { type: string }
+        tag_name: { type: string }
+    DashboardSensorThreshold:
+      type: object
+      required: [sensor_id, threshold_type, threshold_value]
+      properties:
+        sensor_id: { type: string }
+        threshold_type: { type: string }
+        threshold_value: { type: number, format: double }
+    DashboardDeviceLocation:
+      type: object
+      required: [device_id, device_name, latitude, longitude]
+      properties:
+        device_id: { type: string }
+        device_name: { type: string }
+        latitude: { type: number, format: double }
+        longitude: { type: number, format: double }
+    DashboardNameConvention:
+      type: object
+      required: [tag_category, position]
+      properties:
+        tag_category: { type: string }
+        position: { type: integer, format: int32 }
+    DashboardOrganisationSensorTag:
+      type: object
+      required: [sensor_id, tag_id, tag_category, tag_name]
+      properties:
+        sensor_id: { type: string }
+        tag_id: { type: [string, "null"] }
+        tag_category: { type: [string, "null"] }
+        tag_name: { type: [string, "null"] }

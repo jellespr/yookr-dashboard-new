@@ -1,0 +1,728 @@
+openapi: 3.1.0
+info:
+  title: Yookr API
+  version: 0.1.0
+  description: |
+    API for ingesting and reading device and sensor measurements.
+
+    The deployment consists of separate GET and POST services behind one ingress.
+    The public servers below expose them as a single API. Protected operations accept
+    a bearer token, the configured authentication cookie, or an API key.
+servers:
+  - url: https://api.yookr.org
+    description: Production
+  - url: https://test.api.yookr.org
+    description: Test
+tags:
+  - name: Authentication
+    description: User and service login
+  - name: Device
+    description: Device measurements and ingestion status
+  - name: Sensor
+    description: Sensor measurements and ingestion status
+  - name: Health
+    description: Service health
+
+paths:
+  /login:
+    post:
+      operationId: login
+      tags: [Authentication]
+      summary: Log in as a user
+      description: |
+        Authenticates a user through the configured Yookr account service. A successful
+        response returns the token in the response body and sets the configured secure,
+        HTTP-only authentication cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: user@example.com
+              password: secret
+      responses:
+        "200":
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: Secure HTTP-only authentication cookie. Its name is deployment-configurable.
+              schema:
+                type: string
+              example: yookr-authentication=token; HttpOnly; Secure; SameSite=Lax; Path=/
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/AuthServiceUnavailable"
+
+  /serviceLogin:
+    post:
+      operationId: serviceLogin
+      tags: [Authentication]
+      summary: Log in as a service
+      description: |
+        Authenticates a service through the configured Yookr account service. A successful
+        response returns the token in the response body and sets the configured secure,
+        HTTP-only authentication cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceLoginRequest"
+            example:
+              service_id: measurement-ingester
+              password: secret
+      responses:
+        "200":
+          description: Service login successful
+          headers:
+            Set-Cookie:
+              description: Secure HTTP-only authentication cookie. Its name is deployment-configurable.
+              schema:
+                type: string
+              example: yookr-authentication=token; HttpOnly; Secure; SameSite=Lax; Path=/
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/AuthServiceUnavailable"
+
+  /health:
+    get:
+      operationId: healthCheck
+      tags: [Health]
+      summary: Check service and database health
+      description: |
+        Returns HTTP 200 for both healthy and unhealthy database states. Inspect the
+        `status` and `database` fields to determine health.
+      responses:
+        "200":
+          description: Current health state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthCheckResponse"
+              examples:
+                healthy:
+                  value:
+                    status: ok
+                    database: up
+                    timestamp: "2026-07-16T12:34:56.789Z"
+                databaseDown:
+                  value:
+                    status: error
+                    database: down
+                    timestamp: "2026-07-16T12:34:56.789Z"
+
+  /device/lastSeen:
+    get:
+      operationId: getLastSeenDevices
+      tags: [Device]
+      summary: List the last-seen time of all devices
+      description: Requires the `YOOKR-ADMIN` permission.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - YOOKR-ADMIN
+      responses:
+        "200":
+          description: Last-seen information for all devices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastSeenDeviceResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedOrNotAdmin"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /device/{id}/read:
+    get:
+      operationId: readDeviceMeasurements
+      tags: [Device]
+      summary: Read measurements for a device
+      description: |
+        Requires `ACCESS-APPLICATION` and `DEVICE-READ` for the device, or `YOOKR-ADMIN`.
+        When no time bounds are supplied, `limit` defaults to 1 and results default to
+        newest first. With time bounds and no explicit order, results default to oldest first.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - ACCESS-APPLICATION
+        - DEVICE-READ
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+        - $ref: "#/components/parameters/LessThanOrEqual"
+        - $ref: "#/components/parameters/LessThan"
+        - $ref: "#/components/parameters/GreaterThanOrEqual"
+        - $ref: "#/components/parameters/GreaterThan"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Device measurements. An unknown device produces an empty array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceMeasurement"
+              example:
+                - deviceId: d04a67e8-153c-45cd-8d9a-589d5325f10e
+                  datetimeMeasure: "2024-08-16T11:26:15.875Z"
+                  datetimeSource: "2024-08-16T11:26:15.875Z"
+                  datetimeAcquisition: "2024-08-16T11:26:16.186Z"
+                  connector: lora.ttn
+                  value: 0d210ccc000009d5000010
+                  metadata:
+                    connection:
+                      rssi: -101
+                      snr: 6.0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /device/insert:
+    post:
+      operationId: insertDeviceMeasurements
+      tags: [Device]
+      summary: Ingest device measurements
+      description: |
+        Accepts one insertion envelope or an array of envelopes. Requires
+        `ACCESS-APPLICATION` and `DEVICE-WRITE` for every `deviceId` found in the body,
+        or `YOOKR-ADMIN`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - ACCESS-APPLICATION
+        - DEVICE-WRITE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsertRequest"
+            examples:
+              single:
+                $ref: "#/components/examples/InsertRequestExample"
+      responses:
+        "200":
+          $ref: "#/components/responses/MeasurementsProcessed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: Request body exceeds the configured 10 MiB limit
+        "415":
+          description: Request body is not JSON
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sensor/lastSeen:
+    get:
+      operationId: getLastSeenSensors
+      tags: [Sensor]
+      summary: List the last-seen time and value of all sensors
+      description: Requires the `YOOKR-ADMIN` permission.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - YOOKR-ADMIN
+      responses:
+        "200":
+          description: Last-seen information for all sensors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastSeenSensorResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedOrNotAdmin"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sensor/{id}/read:
+    get:
+      operationId: readSensorMeasurements
+      tags: [Sensor]
+      summary: Read measurements for a sensor
+      description: |
+        Requires `ACCESS-APPLICATION` and `SENSOR-READ` for the sensor, or `YOOKR-ADMIN`.
+        When no time bounds are supplied, `limit` defaults to 1 and results default to
+        newest first. With time bounds and no explicit order, results default to oldest first.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - ACCESS-APPLICATION
+        - SENSOR-READ
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+        - $ref: "#/components/parameters/LessThanOrEqual"
+        - $ref: "#/components/parameters/LessThan"
+        - $ref: "#/components/parameters/GreaterThanOrEqual"
+        - $ref: "#/components/parameters/GreaterThan"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Sensor measurements. An unknown sensor produces an empty array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorMeasurement"
+              example:
+                - sensorId: 2a3c0f1c-2dcd-4434-99fa-d7c1a96c43fb
+                  datetimeMeasure: "2025-02-12T19:21:05.792Z"
+                  value: "40.57"
+                  metadata: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sensor/insert:
+    post:
+      operationId: insertSensorMeasurements
+      tags: [Sensor]
+      summary: Ingest sensor measurements
+      description: |
+        Accepts one insertion envelope or an array of envelopes. Requires
+        `ACCESS-APPLICATION` and `SENSOR-WRITE` for every `sensorId` found in the body,
+        or `YOOKR-ADMIN`.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+        - apiKeyAuth: []
+      x-yookr-permissions:
+        - ACCESS-APPLICATION
+        - SENSOR-WRITE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsertRequest"
+            examples:
+              single:
+                $ref: "#/components/examples/InsertRequestExample"
+      responses:
+        "200":
+          $ref: "#/components/responses/MeasurementsProcessed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: Request body exceeds the configured 10 MiB limit
+        "415":
+          description: Request body is not JSON
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque token
+      description: Token returned by `/login` or `/serviceLogin`.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: yookr-authentication
+      description: |
+        Authentication cookie returned by a login endpoint. The actual cookie name is
+        configured with `AUTH_COOKIE_NAME` and may differ between deployments.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      description: Device or sensor UUID, depending on the operation.
+      schema:
+        type: string
+        format: uuid
+    LessThanOrEqual:
+      name: lte
+      in: query
+      description: Include measurements at or before this RFC 3339 timestamp.
+      schema:
+        type: string
+        format: date-time
+    LessThan:
+      name: lt
+      in: query
+      description: Include measurements strictly before this RFC 3339 timestamp.
+      schema:
+        type: string
+        format: date-time
+    GreaterThanOrEqual:
+      name: gte
+      in: query
+      description: Include measurements at or after this RFC 3339 timestamp.
+      schema:
+        type: string
+        format: date-time
+    GreaterThan:
+      name: gt
+      in: query
+      description: Include measurements strictly after this RFC 3339 timestamp.
+      schema:
+        type: string
+        format: date-time
+    Limit:
+      name: limit
+      in: query
+      description: |
+        Maximum number of measurements to return. If no time bounds are supplied,
+        this defaults to 1.
+      schema:
+        type: integer
+        format: uint32
+        minimum: 0
+        maximum: 4294967295
+      example: 1000
+    Order:
+      name: order
+      in: query
+      description: |
+        Sort expression. Values containing `desc` (case-insensitive) sort newest first;
+        all other supplied values sort oldest first.
+      schema:
+        type: string
+      example: datetimeMeasure DESC
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+
+    ServiceLoginRequest:
+      type: object
+      required: [password]
+      oneOf:
+        - required: [service_id]
+        - required: [id]
+      properties:
+        service_id:
+          type: string
+          description: Service identifier.
+        id:
+          type: string
+          description: Accepted alias for `service_id`.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+
+    LoginResponse:
+      type: object
+      required: [success, message, token, access_token]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        token:
+          type: string
+          description: Authentication token retained for compatibility.
+        access_token:
+          type: string
+          description: Authentication token for the `Authorization` header.
+      example:
+        success: true
+        message: Successfully logged in!
+        token: opaque-token
+        access_token: opaque-token
+
+    HealthCheckResponse:
+      type: object
+      required: [status, database, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        database:
+          type: string
+          enum: [up, down]
+        timestamp:
+          type: string
+          format: date-time
+
+    DeviceMeasurement:
+      type: object
+      required:
+        - deviceId
+        - datetimeMeasure
+        - datetimeSource
+        - datetimeAcquisition
+        - connector
+        - value
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        datetimeMeasure:
+          type: string
+          format: date-time
+        datetimeSource:
+          type: string
+          format: date-time
+        datetimeAcquisition:
+          type: string
+          format: date-time
+        connector:
+          type: string
+        value:
+          type: string
+        metadata:
+          description: Optional arbitrary JSON metadata.
+
+    SensorMeasurement:
+      type: object
+      required: [sensorId, datetimeMeasure, value]
+      properties:
+        sensorId:
+          type: string
+          format: uuid
+        datetimeMeasure:
+          type: string
+          format: date-time
+        value:
+          description: Arbitrary JSON sensor value.
+        metadata:
+          description: Optional arbitrary JSON metadata.
+
+    LastSeenDevice:
+      type: object
+      required: [device_id, last_measured_at, last_ingested_at]
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        last_measured_at:
+          type: string
+          format: date-time
+        last_ingested_at:
+          type: string
+          format: date-time
+
+    LastSeenDeviceResponse:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/LastSeenDevice"
+
+    LastSeenSensor:
+      type: object
+      required: [sensor_id, last_measured_at, last_ingested_at, value]
+      properties:
+        sensor_id:
+          type: string
+          format: uuid
+        last_measured_at:
+          type: string
+          format: date-time
+        last_ingested_at:
+          type: string
+          format: date-time
+        value:
+          type: string
+
+    LastSeenSensorResponse:
+      type: object
+      required: [sensors]
+      properties:
+        sensors:
+          type: array
+          items:
+            $ref: "#/components/schemas/LastSeenSensor"
+
+    InsertRequest:
+      description: A single insertion envelope or an array of envelopes.
+      oneOf:
+        - $ref: "#/components/schemas/InsertEnvelope"
+        - type: array
+          items:
+            $ref: "#/components/schemas/InsertEnvelope"
+
+    InsertEnvelope:
+      type: object
+      properties:
+        data:
+          anyOf:
+            - $ref: "#/components/schemas/InsertData"
+            - type: "null"
+        meta:
+          anyOf:
+            - $ref: "#/components/schemas/InsertMeta"
+            - type: "null"
+
+    InsertData:
+      type: object
+      required: [measured]
+      properties:
+        measured:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeasuredData"
+
+    MeasuredData:
+      type: object
+      properties:
+        sensorData:
+          anyOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/SensorMeasurement"
+            - type: "null"
+        originalData:
+          description: A string or object. Objects are serialized to a JSON string during deserialization.
+          anyOf:
+            - type: string
+            - type: object
+              additionalProperties: true
+            - type: "null"
+
+    InsertMeta:
+      type: object
+      required:
+        - datetimeAcquisition
+        - datetimeSource
+        - translateModule
+        - deviceId
+        - deviceExternalId
+      properties:
+        datetimeMeasure:
+          type: [string, "null"]
+          format: date-time
+        datetimeAcquisition:
+          type: string
+          format: date-time
+        datetimeSource:
+          type: string
+          format: date-time
+        translateModule:
+          type: string
+          maxLength: 1000
+        deviceId:
+          type: string
+          format: uuid
+        deviceExternalId:
+          type: string
+        metadata:
+          description: Optional arbitrary JSON metadata.
+        value:
+          type: [string, "null"]
+          maxLength: 10000
+
+    SuccessResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+      example:
+        message: Measurements processed successfully
+
+  responses:
+    MeasurementsProcessed:
+      description: Measurements processed successfully
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/SuccessResponse"
+    BadRequest:
+      description: Invalid path, query parameters, JSON, or measurement data
+    Unauthenticated:
+      description: Authentication credentials are missing or invalid
+    UnauthenticatedOrNotAdmin:
+      description: Authentication credentials are missing or the caller is not an administrator
+    Forbidden:
+      description: The caller does not have access to the application or requested resource
+    InternalServerError:
+      description: Internal server error
+    AuthServiceUnavailable:
+      description: Authentication service unavailable
+
+  examples:
+    InsertRequestExample:
+      summary: One measurement envelope
+      value:
+        data:
+          measured:
+            - sensorData:
+                - sensorId: 2a3c0f1c-2dcd-4434-99fa-d7c1a96c43fb
+                  datetimeMeasure: "2025-02-12T19:21:05.792Z"
+                  value: 40.57
+                  metadata: null
+              originalData: raw-payload
+        meta:
+          datetimeMeasure: "2025-02-12T19:21:05.792Z"
+          datetimeAcquisition: "2025-02-12T19:21:06.000Z"
+          datetimeSource: "2025-02-12T19:21:05.900Z"
+          translateModule: lora.ttn
+          deviceId: d04a67e8-153c-45cd-8d9a-589d5325f10e
+          deviceExternalId: external-device-123
+          metadata:
+            connection:
+              rssi: -101
+              snr: 6.0
+          value: 0d210ccc000009d5000010

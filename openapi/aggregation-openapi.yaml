@@ -1,0 +1,993 @@
+openapi: 3.1.1
+info:
+  title: Aggregation API
+  version: 0.1.0
+  description: |
+    Aggregates sensor measurements and prediction data into time windows, trends,
+    threshold comparisons, and cumulative precipitation values.
+
+    Protected operations accept any one of a bearer token, the configured auth
+    cookie, or an `x-api-key` header. The cookie name shown here is the application's
+    default and can be overridden at runtime with `AUTH_COOKIE_NAME`.
+servers:
+  - url: https://test.api.aggregation.yookr.org
+    description: Development deployment
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Authentication
+    description: User and service login
+  - name: Sensors
+    description: Sensor data aggregation and analysis
+  - name: Predictions
+    description: Prediction-target data aggregation and analysis
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+  - apiKeyAuth: []
+paths:
+  /api/v1/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Log in as a user
+      description: |
+        Authenticates a user through the configured Yookr auth service. A successful
+        response returns the token in the JSON body and also sets it as a Secure,
+        HttpOnly, SameSite=Lax cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: Authentication cookie; its name is configured by `AUTH_COOKIE_NAME`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/InvalidJson"
+        "401":
+          $ref: "#/components/responses/LoginUnauthorized"
+        "500":
+          $ref: "#/components/responses/AuthInternalError"
+        "503":
+          $ref: "#/components/responses/AuthUnavailable"
+  /api/v1/serviceLogin:
+    post:
+      tags: [Authentication]
+      operationId: serviceLogin
+      summary: Log in as a service
+      description: |
+        Authenticates a service through the configured Yookr auth service. The
+        canonical identifier field is `service_id`; `id` is accepted as an alias.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceLoginRequest"
+      responses:
+        "200":
+          description: Service login successful
+          headers:
+            Set-Cookie:
+              description: Authentication cookie; its name is configured by `AUTH_COOKIE_NAME`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/InvalidJson"
+        "401":
+          $ref: "#/components/responses/LoginUnauthorized"
+        "500":
+          $ref: "#/components/responses/AuthInternalError"
+        "503":
+          $ref: "#/components/responses/AuthUnavailable"
+  /api/v1/sensors/aggregate-multi:
+    get:
+      tags: [Sensors]
+      operationId: aggregateMultipleSensors
+      summary: Aggregate and combine multiple sensors
+      description: |
+        Aggregates each sensor using its mean, then combines matching time windows.
+        A time window is returned only when every requested sensor has data for it.
+      parameters:
+        - $ref: "#/components/parameters/SensorIds"
+        - $ref: "#/components/parameters/MultiAggregation"
+        - $ref: "#/components/parameters/CombineFunction"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Combined multi-sensor data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AggregatedSensorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/sensors/{sensor_id}/aggregate:
+    get:
+      tags: [Sensors]
+      operationId: aggregateSensorData
+      summary: Aggregate sensor data
+      description: |
+        Returns raw points when `aggregation` is omitted. Otherwise, groups points
+        into the requested time windows and calculates the selected functions.
+      parameters:
+        - $ref: "#/components/parameters/SensorId"
+        - $ref: "#/components/parameters/OptionalAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Aggregated sensor data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AggregatedSensorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/sensors/{sensor_id}/trends:
+    get:
+      tags: [Sensors]
+      operationId: getSensorTrends
+      summary: Compare sensor data with the previous period
+      description: |
+        Compares each current time window with its immediate predecessor. A start
+        (`gt` or `gte`) and end (`lt` or `lte`) must both be supplied.
+      parameters:
+        - $ref: "#/components/parameters/SensorId"
+        - $ref: "#/components/parameters/RequiredAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Sensor trend comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensorTrendResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/sensors/{sensor_id}/threshold-comparison:
+    get:
+      tags: [Sensors]
+      operationId: compareSensorToThreshold
+      summary: Compare sensor data with a threshold
+      parameters:
+        - $ref: "#/components/parameters/SensorId"
+        - $ref: "#/components/parameters/Threshold"
+        - $ref: "#/components/parameters/OptionalAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Sensor threshold comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensorThresholdComparisonResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/sensors/{sensor_id}/cumulative:
+    get:
+      tags: [Sensors]
+      operationId: getCumulativePrecipitation
+      summary: Calculate cumulative precipitation
+      description: |
+        Calculates a non-negative cumulative change for each time window. Each data
+        point also includes the window minimum, maximum, and source-point count.
+      parameters:
+        - $ref: "#/components/parameters/SensorId"
+        - $ref: "#/components/parameters/RequiredAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Cumulative precipitation data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CumulativeSensorResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/targets/{target_id}/aggregate:
+    get:
+      tags: [Predictions]
+      operationId: aggregatePredictionData
+      summary: Aggregate prediction data
+      description: |
+        Returns raw prediction points when `aggregation` is omitted. Otherwise,
+        groups predictions into time windows and calculates the selected functions.
+      parameters:
+        - $ref: "#/components/parameters/TargetId"
+        - $ref: "#/components/parameters/OptionalAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Aggregated prediction data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AggregatedPredictionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/targets/{target_id}/trends:
+    get:
+      tags: [Predictions]
+      operationId: getPredictionTrends
+      summary: Compare prediction data with the previous period
+      description: |
+        Compares each current time window with its immediate predecessor. A start
+        (`gt` or `gte`) and end (`lt` or `lte`) must both be supplied.
+      parameters:
+        - $ref: "#/components/parameters/TargetId"
+        - $ref: "#/components/parameters/RequiredAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Prediction trend comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionTrendResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/targets/{target_id}/threshold-comparison:
+    get:
+      tags: [Predictions]
+      operationId: comparePredictionToThreshold
+      summary: Compare prediction data with a threshold
+      parameters:
+        - $ref: "#/components/parameters/TargetId"
+        - $ref: "#/components/parameters/Threshold"
+        - $ref: "#/components/parameters/OptionalAggregation"
+        - $ref: "#/components/parameters/Gt"
+        - $ref: "#/components/parameters/Gte"
+        - $ref: "#/components/parameters/Lt"
+        - $ref: "#/components/parameters/Lte"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/MinDataPercent"
+        - $ref: "#/components/parameters/MinWindowPercent"
+        - $ref: "#/components/parameters/AggregationFunctions"
+        - $ref: "#/components/parameters/RemoveOutliers"
+        - $ref: "#/components/parameters/Interpolation"
+        - $ref: "#/components/parameters/DecimalPlaces"
+      responses:
+        "200":
+          description: Prediction threshold comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionThresholdComparisonResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "403":
+          $ref: "#/components/responses/ApplicationAccessDenied"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        default:
+          $ref: "#/components/responses/UpstreamError"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token supplied in the `Authorization` header.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: yookr-authentication-test
+      description: Default cookie name; deployments may override it with `AUTH_COOKIE_NAME`.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  parameters:
+    SensorId:
+      name: sensor_id
+      in: path
+      required: true
+      description: Unique sensor identifier.
+      schema:
+        type: string
+    TargetId:
+      name: target_id
+      in: path
+      required: true
+      description: Unique prediction-target identifier.
+      schema:
+        type: string
+    SensorIds:
+      name: sensor_ids
+      in: query
+      required: true
+      description: Comma-separated sensor identifiers. Empty entries are ignored.
+      schema:
+        type: string
+      example: sensor-a,sensor-b
+    OptionalAggregation:
+      name: aggregation
+      in: query
+      required: false
+      description: Omit to return unaggregated source points.
+      schema:
+        $ref: "#/components/schemas/AggregationType"
+    RequiredAggregation:
+      name: aggregation
+      in: query
+      required: true
+      schema:
+        $ref: "#/components/schemas/AggregationType"
+    MultiAggregation:
+      name: aggregation
+      in: query
+      required: false
+      schema:
+        allOf:
+          - $ref: "#/components/schemas/AggregationType"
+        default: hourly
+    CombineFunction:
+      name: combine_function
+      in: query
+      required: false
+      description: Comma-separated functions used to combine sensor values.
+      schema:
+        type: string
+        default: mean
+        pattern: '^\s*(mean|min|max|sum)\s*(,\s*(mean|min|max|sum)\s*)*$'
+      example: mean,max
+    Gt:
+      name: gt
+      in: query
+      required: false
+      description: Return source data after this timestamp, exclusively.
+      schema:
+        type: string
+        format: date-time
+    Gte:
+      name: gte
+      in: query
+      required: false
+      description: Return source data at or after this timestamp.
+      schema:
+        type: string
+        format: date-time
+    Lt:
+      name: lt
+      in: query
+      required: false
+      description: Return source data before this timestamp, exclusively.
+      schema:
+        type: string
+        format: date-time
+    Lte:
+      name: lte
+      in: query
+      required: false
+      description: Return source data at or before this timestamp.
+      schema:
+        type: string
+        format: date-time
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of source records requested from the upstream API.
+      schema:
+        type: integer
+        format: int32
+    MinDataPercent:
+      name: min_data_percent
+      in: query
+      required: false
+      description: Minimum percentage of expected points for a window to be valid.
+      schema:
+        type: number
+        format: double
+    MinWindowPercent:
+      name: min_window_percent
+      in: query
+      required: false
+      description: Minimum percentage of windows that must be valid.
+      schema:
+        type: number
+        format: double
+    AggregationFunctions:
+      name: agg_functions
+      in: query
+      required: false
+      description: Comma-separated aggregation functions. Defaults to `mean` when aggregating.
+      schema:
+        type: string
+      example: mean,min,max
+    RemoveOutliers:
+      name: remove_outliers
+      in: query
+      required: false
+      description: Remove IQR outliers before further processing.
+      schema:
+        type: boolean
+        default: false
+    Interpolation:
+      name: interpolation
+      in: query
+      required: false
+      description: Method used to fill gaps before aggregation.
+      schema:
+        $ref: "#/components/schemas/InterpolationMethod"
+    DecimalPlaces:
+      name: decimal_places
+      in: query
+      required: false
+      description: Number of decimal places used to round result values.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 4294967295
+    Threshold:
+      name: threshold
+      in: query
+      required: true
+      description: Value against which each result value is compared.
+      schema:
+        type: number
+        format: double
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          description: User email address.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    ServiceLoginRequest:
+      description: "`service_id` is canonical; `id` is accepted as a deserialization alias."
+      oneOf:
+        - type: object
+          required: [service_id, password]
+          not:
+            required: [id]
+          properties:
+            service_id:
+              type: string
+            password:
+              type: string
+              format: password
+              writeOnly: true
+        - type: object
+          required: [id, password]
+          not:
+            required: [service_id]
+          properties:
+            id:
+              type: string
+            password:
+              type: string
+              format: password
+              writeOnly: true
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, token, access_token]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        token:
+          type: string
+          description: Authentication token. Currently identical to `access_token`.
+        access_token:
+          type: string
+          description: Authentication token. Currently identical to `token`.
+    AggregationType:
+      type: string
+      enum: [hourly, daily, weekly, monthly]
+    InterpolationMethod:
+      type: string
+      enum: [linear, forward, backward, zero]
+    AggregatedDataPoint:
+      type: object
+      required: [datetime]
+      description: |
+        A timestamp plus dynamically flattened numeric result fields. Aggregated
+        fields are named `value_mean`, `value_min`, etc.; raw data uses `value`.
+        Multi-sensor results use `mean`, `min`, `max`, or `sum`.
+      properties:
+        datetime:
+          type: string
+          format: date-time
+      additionalProperties:
+        type: number
+        format: double
+    CumulativeDataPoint:
+      type: object
+      additionalProperties: false
+      required: [datetime, cumulative, min, max, data_points]
+      properties:
+        datetime:
+          type: string
+          format: date-time
+        cumulative:
+          type: number
+          format: double
+        min:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        data_points:
+          type: number
+          format: double
+          description: Count serialized as a floating-point number.
+    DataQuality:
+      type: object
+      additionalProperties: false
+      required: [valid_windows, total_windows, valid_percent]
+      properties:
+        valid_windows:
+          type: integer
+          minimum: 0
+        total_windows:
+          type: integer
+          minimum: 0
+        valid_percent:
+          type: number
+          format: double
+        min_data_percent:
+          type: number
+          format: double
+        min_window_percent:
+          type: number
+          format: double
+        outliers_removed_percent:
+          type: number
+          format: double
+        interpolated_percent:
+          type: number
+          format: double
+    ResponseMetadata:
+      type: object
+      additionalProperties: false
+      required: [data_quality]
+      properties:
+        data_quality:
+          anyOf:
+            - $ref: "#/components/schemas/DataQuality"
+            - type: "null"
+    AggregatedSensorResponse:
+      type: object
+      additionalProperties: false
+      required: [sensor_id, aggregation, data]
+      properties:
+        sensor_id:
+          type: string
+          description: For multi-sensor results, formatted as `combined(id1,id2,...)`.
+        aggregation:
+          type: string
+          description: "`none` for raw data; otherwise an aggregation type."
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AggregatedDataPoint"
+        metadata:
+          $ref: "#/components/schemas/ResponseMetadata"
+        error:
+          type: string
+          description: Processing or quality error returned with HTTP 200 and an empty data array.
+    CumulativeSensorResponse:
+      type: object
+      additionalProperties: false
+      required: [sensor_id, aggregation, data]
+      properties:
+        sensor_id:
+          type: string
+        aggregation:
+          type: string
+          enum: [hourly_cumulative, daily_cumulative, weekly_cumulative, monthly_cumulative]
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CumulativeDataPoint"
+        metadata:
+          $ref: "#/components/schemas/ResponseMetadata"
+        error:
+          type: string
+          description: Processing or quality error returned with HTTP 200 and an empty data array.
+    AggregatedPredictionResponse:
+      type: object
+      additionalProperties: false
+      required: [target_id, aggregation, data]
+      properties:
+        target_id:
+          type: string
+        aggregation:
+          type: string
+          description: "`none` for raw data; otherwise an aggregation type."
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AggregatedDataPoint"
+        metadata:
+          $ref: "#/components/schemas/ResponseMetadata"
+        error:
+          type: string
+          description: Processing or quality error returned with HTTP 200 and an empty data array.
+    TrendDataPoint:
+      type: object
+      required: [datetime, previous_datetime]
+      description: |
+        Timestamps plus flattened numeric fields for the current value, previous
+        value (`*_previous`), absolute difference (`*_diff`), and percentage change
+        (`*_pct_change`).
+      properties:
+        datetime:
+          type: string
+          format: date-time
+        previous_datetime:
+          type: string
+          format: date-time
+      additionalProperties:
+        type: number
+        format: double
+    TrendMetadata:
+      type: object
+      additionalProperties: false
+      required: [current_periods, previous_periods, matched_periods]
+      properties:
+        current_periods:
+          type: integer
+          minimum: 0
+        previous_periods:
+          type: integer
+          minimum: 0
+        matched_periods:
+          type: integer
+          minimum: 0
+        current_quality:
+          $ref: "#/components/schemas/DataQuality"
+        previous_quality:
+          $ref: "#/components/schemas/DataQuality"
+    SensorTrendResponse:
+      type: object
+      additionalProperties: false
+      required: [sensor_id, aggregation, data]
+      properties:
+        sensor_id:
+          type: string
+        aggregation:
+          $ref: "#/components/schemas/AggregationType"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendDataPoint"
+        metadata:
+          $ref: "#/components/schemas/TrendMetadata"
+        error:
+          type: string
+    PredictionTrendResponse:
+      type: object
+      additionalProperties: false
+      required: [target_id, aggregation, data]
+      properties:
+        target_id:
+          type: string
+        aggregation:
+          $ref: "#/components/schemas/AggregationType"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendDataPoint"
+        metadata:
+          $ref: "#/components/schemas/TrendMetadata"
+        error:
+          type: string
+    ThresholdComparisonPoint:
+      type: object
+      required: [datetime]
+      description: |
+        A timestamp plus flattened source values, absolute differences (`*_diff`),
+        and percentage differences (`*_pct`).
+      properties:
+        datetime:
+          type: string
+          format: date-time
+      additionalProperties:
+        type: number
+        format: double
+    SensorThresholdComparisonResponse:
+      type: object
+      additionalProperties: false
+      required: [sensor_id, aggregation, threshold, data]
+      properties:
+        sensor_id:
+          type: string
+        aggregation:
+          type: string
+          description: "`none` when no aggregation was requested."
+        threshold:
+          type: number
+          format: double
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThresholdComparisonPoint"
+        metadata:
+          $ref: "#/components/schemas/ResponseMetadata"
+        error:
+          type: string
+    PredictionThresholdComparisonResponse:
+      type: object
+      additionalProperties: false
+      required: [target_id, aggregation, threshold, data]
+      properties:
+        target_id:
+          type: string
+        aggregation:
+          type: string
+          description: "`none` when no aggregation was requested."
+        threshold:
+          type: number
+          format: double
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThresholdComparisonPoint"
+        metadata:
+          $ref: "#/components/schemas/ResponseMetadata"
+        error:
+          type: string
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: integer
+              minimum: 100
+              maximum: 599
+            message:
+              type: string
+    AuthError:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+  responses:
+    InvalidJson:
+      description: The JSON request body could not be deserialized.
+      content:
+        text/plain:
+          schema:
+            type: string
+    LoginUnauthorized:
+      description: Authentication failed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthError"
+          example:
+            message: Authentication failed
+    AuthInternalError:
+      description: The authentication operation failed unexpectedly.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthError"
+          example:
+            message: An unexpected error occurred
+    AuthUnavailable:
+      description: The authentication service is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthError"
+          example:
+            message: Authentication service unavailable
+    BadRequest:
+      description: Invalid query syntax or invalid parameter combination/value.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+        text/plain:
+          schema:
+            type: string
+    AuthenticationRequired:
+      description: No supported authentication credential was supplied, or application access was denied.
+      content:
+        text/plain:
+          schema:
+            type: string
+          examples:
+            missingCredentials:
+              value: You have to be authenticated to access this resource.
+            applicationAccessDenied:
+              value: You do not have access to this application.
+    ApplicationAccessDenied:
+      description: The token was rejected or does not grant access to this application.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: You do not have access to this application.
+    InternalError:
+      description: Internal server error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+        text/plain:
+          schema:
+            type: string
+    UpstreamError:
+      description: Error status propagated from an upstream data API.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
