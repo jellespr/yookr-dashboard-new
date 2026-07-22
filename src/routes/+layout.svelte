@@ -13,8 +13,8 @@
     defaultOptions: {
       queries: {
         enabled: browser,
-        staleTime: 30 * 60 * 1000,
-        gcTime: Infinity,
+        staleTime: 5 * 60 * 1000,
+        gcTime: 30 * 60 * 1000,
         retry: 1,
       },
     },

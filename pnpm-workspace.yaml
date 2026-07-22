@@ -1,3 +1,2 @@
 allowBuilds:
-  "@hugeicons/svelte": set this to true or false
   esbuild: true
