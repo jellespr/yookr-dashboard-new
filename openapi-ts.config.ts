@@ -1,6 +1,6 @@
 import { defineConfig, type UserConfig } from "@hey-api/openapi-ts";
 
-const services = ["auth", "management", "rules", "aggregation", "yookr-api", "dashboard"] as const;
+const services = ["auth", "management", "rules", "aggregation", "yookr-api"] as const;
 
 function serviceConfig(service: (typeof services)[number]): UserConfig {
   return {
