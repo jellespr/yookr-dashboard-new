@@ -6,7 +6,7 @@
   import * as Collapsible from "$lib/components/ui/collapsible/index.js";
   import * as Sidebar from "$lib/components/ui/sidebar/index.js";
   import { createQuery } from "@tanstack/svelte-query";
-  import { Building2, ChevronRight, Plus, RefreshCw } from "@lucide/svelte";
+  import { Building2, ChevronRight, Plus } from "@lucide/svelte";
 
   let { user }: { user: User } = $props();
   let searchQuery = $state("");
@@ -19,20 +19,14 @@
   const orgsQuery = createQuery(() => listOrganisationsOptions());
 
   const organisations = $derived((orgsQuery.data ?? []).toSorted(compareByName));
-  const normalizedSearchQuery = $derived(searchQuery.trim().toLocaleLowerCase());
   const filteredOrganisations = $derived(
     organisations.filter((organisation) =>
-      organisation.name.toLocaleLowerCase().includes(normalizedSearchQuery),
+      organisation.name.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()),
     ),
   );
-  const isRetrying = $derived(orgsQuery.isFetching);
 
   function compareByName(left: { name: string }, right: { name: string }) {
     return left.name.localeCompare(right.name);
-  }
-
-  async function retryOrganisations() {
-    await orgsQuery.refetch();
   }
 </script>
 
@@ -78,14 +72,6 @@
               >
                 Unable to load organisations.
               </p>
-              <Sidebar.MenuButton onclick={retryOrganisations} tooltipContent="Retry">
-                {#snippet child({ props })}
-                  <button {...props} type="button" disabled={isRetrying}>
-                    <RefreshCw class={isRetrying ? "animate-spin" : undefined} />
-                    <span>Retry</span>
-                  </button>
-                {/snippet}
-              </Sidebar.MenuButton>
             </Sidebar.MenuItem>
           {:else if filteredOrganisations.length === 0}
             <Sidebar.MenuItem>
