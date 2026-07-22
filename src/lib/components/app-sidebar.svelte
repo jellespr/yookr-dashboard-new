@@ -1,8 +1,4 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
-  import { page } from "$app/state";
-  import type { DashboardInfo } from "$lib/api/generated/dashboard";
-  import { listDashboardsQuickOptions } from "$lib/api/generated/dashboard/@tanstack/svelte-query.gen";
   import type { User } from "$lib/api/generated/management";
   import { listOrganisationsOptions } from "$lib/api/generated/management/@tanstack/svelte-query.gen";
   import mark from "$lib/assets/favicon.svg";
@@ -10,7 +6,7 @@
   import * as Collapsible from "$lib/components/ui/collapsible/index.js";
   import * as Sidebar from "$lib/components/ui/sidebar/index.js";
   import { createQuery } from "@tanstack/svelte-query";
-  import { Building2, ChevronRight, LayoutDashboard, Plus, RefreshCw } from "@lucide/svelte";
+  import { Building2, ChevronRight, Plus, RefreshCw } from "@lucide/svelte";
 
   let { user }: { user: User } = $props();
   let searchQuery = $state("");
@@ -21,7 +17,6 @@
 
   // Prepare stable, alphabetized navigation data.
   const orgsQuery = createQuery(() => listOrganisationsOptions());
-  const dashboardsQuery = createQuery(() => listDashboardsQuickOptions());
 
   const organisations = $derived((orgsQuery.data ?? []).toSorted(compareByName));
   const normalizedSearchQuery = $derived(searchQuery.trim().toLocaleLowerCase());
@@ -30,29 +25,14 @@
       organisation.name.toLocaleLowerCase().includes(normalizedSearchQuery),
     ),
   );
-  const dashboardsByOrganisation = $derived.by(() => {
-    const groupedDashboards = new Map<string, DashboardInfo[]>();
-
-    for (const dashboard of (dashboardsQuery.data ?? []).toSorted(compareByName)) {
-      const dashboards = groupedDashboards.get(dashboard.organisation_id);
-
-      if (dashboards) dashboards.push(dashboard);
-      else groupedDashboards.set(dashboard.organisation_id, [dashboard]);
-    }
-
-    return groupedDashboards;
-  });
-  const activeDashboardId = $derived(
-    page.route.id === "/dashboard/[id]" ? page.params.id : undefined,
-  );
-  const isRetrying = $derived(orgsQuery.isFetching || dashboardsQuery.isFetching);
+  const isRetrying = $derived(orgsQuery.isFetching);
 
   function compareByName(left: { name: string }, right: { name: string }) {
     return left.name.localeCompare(right.name);
   }
 
-  async function retryNavigationQueries() {
-    await Promise.all([orgsQuery.refetch(), dashboardsQuery.refetch()]);
+  async function retryOrganisations() {
+    await orgsQuery.refetch();
   }
 </script>
 
@@ -85,20 +65,20 @@
       />
       <Sidebar.GroupContent>
         <Sidebar.Menu>
-          {#if orgsQuery.isPending || dashboardsQuery.isPending}
+          {#if orgsQuery.isPending}
             {#each Array(4) as _}
               <Sidebar.MenuItem>
                 <Sidebar.MenuSkeleton showIcon />
               </Sidebar.MenuItem>
             {/each}
-          {:else if orgsQuery.isError || dashboardsQuery.isError}
+          {:else if orgsQuery.isError}
             <Sidebar.MenuItem>
               <p
                 class="text-sidebar-muted-foreground px-2 py-1.5 text-xs group-data-[collapsible=icon]:hidden"
               >
-                Unable to load dashboards.
+                Unable to load organisations.
               </p>
-              <Sidebar.MenuButton onclick={retryNavigationQueries} tooltipContent="Retry">
+              <Sidebar.MenuButton onclick={retryOrganisations} tooltipContent="Retry">
                 {#snippet child({ props })}
                   <button {...props} type="button" disabled={isRetrying}>
                     <RefreshCw class={isRetrying ? "animate-spin" : undefined} />
@@ -117,7 +97,6 @@
             </Sidebar.MenuItem>
           {:else}
             {#each filteredOrganisations as organisation (organisation.id)}
-              {@const dashboards = dashboardsByOrganisation.get(organisation.id) ?? []}
               <Sidebar.MenuItem>
                 <Collapsible.Root class="group/collapsible">
                   <Collapsible.Trigger>
@@ -133,31 +112,6 @@
                   </Collapsible.Trigger>
                   <Collapsible.Content>
                     <Sidebar.MenuSub>
-                      {#if dashboards.length === 0}
-                        <Sidebar.MenuSubItem>
-                          <span
-                            class="text-sidebar-muted-foreground flex h-7 items-center px-2 text-xs"
-                          >
-                            No dashboards
-                          </span>
-                        </Sidebar.MenuSubItem>
-                      {:else}
-                        {#each dashboards as dashboard (dashboard._id)}
-                          <Sidebar.MenuSubItem>
-                            <Sidebar.MenuSubButton isActive={activeDashboardId === dashboard._id}>
-                              {#snippet child({ props })}
-                                <a
-                                  href={resolve("/dashboard/[id]", { id: dashboard._id })}
-                                  {...props}
-                                >
-                                  <LayoutDashboard />
-                                  <span>{dashboard.name}</span>
-                                </a>
-                              {/snippet}
-                            </Sidebar.MenuSubButton>
-                          </Sidebar.MenuSubItem>
-                        {/each}
-                      {/if}
                       <Sidebar.MenuSubItem>
                         <Sidebar.MenuSubButton>
                           {#snippet child({ props })}
