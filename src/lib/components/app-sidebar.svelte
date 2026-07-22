@@ -2,11 +2,12 @@
   import type { User } from "$lib/api/generated/management";
   import { listOrganisationsOptions } from "$lib/api/generated/management/@tanstack/svelte-query.gen";
   import mark from "$lib/assets/favicon.svg";
+  import CreateDashboardDialog from "$lib/components/dashboard/create-dashboard-dialog.svelte";
   import * as Avatar from "$lib/components/ui/avatar/index.js";
   import * as Collapsible from "$lib/components/ui/collapsible/index.js";
   import * as Sidebar from "$lib/components/ui/sidebar/index.js";
   import { createQuery } from "@tanstack/svelte-query";
-  import { Building2, ChevronRight, Plus } from "@lucide/svelte";
+  import { Building2, ChevronRight } from "@lucide/svelte";
 
   let { user }: { user: User } = $props();
   let searchQuery = $state("");
@@ -32,6 +33,7 @@
 
 <Sidebar.Root collapsible="offcanvas">
   <Sidebar.Header class="border-b border-sidebar-border p-2">
+    <!-- TODO: Make this a component? -->
     <div class="flex h-10 w-full min-w-0 items-center gap-2.5 px-1">
       <img src={mark} alt="" class="h-7 w-5 shrink-0 object-contain" />
       <div class="min-w-0 group-data-[collapsible=icon]:hidden">
@@ -53,14 +55,13 @@
         bind:value={searchQuery}
         type="search"
         placeholder="Search organisations..."
-        aria-label="Search organisations"
         autocomplete="off"
         class="mb-1 group-data-[collapsible=icon]:hidden"
       />
       <Sidebar.GroupContent>
         <Sidebar.Menu>
           {#if orgsQuery.isPending}
-            {#each Array(4) as _}
+            {#each [1, 2, 3, 4] as skeleton (skeleton)}
               <Sidebar.MenuItem>
                 <Sidebar.MenuSkeleton showIcon />
               </Sidebar.MenuItem>
@@ -101,10 +102,7 @@
                       <Sidebar.MenuSubItem>
                         <Sidebar.MenuSubButton>
                           {#snippet child({ props })}
-                            <button {...props} type="button">
-                              <Plus />
-                              <span>Create dashboard</span>
-                            </button>
+                            <CreateDashboardDialog {organisation} {...props} />
                           {/snippet}
                         </Sidebar.MenuSubButton>
                       </Sidebar.MenuSubItem>
@@ -124,6 +122,7 @@
       <Avatar.Root size="sm">
         <Avatar.Fallback>{initials}</Avatar.Fallback>
       </Avatar.Root>
+      <!-- # TODO: Make this a component? -->
       <div class="min-w-0 group-data-[collapsible=icon]:hidden">
         <p class="truncate text-xs font-medium">{user.first_name} {user.last_name}</p>
         <p class="text-sidebar-muted-foreground truncate text-[0.6875rem]">{user.email}</p>
